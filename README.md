@@ -19,7 +19,7 @@ A production-ready cross-platform Flutter app for video recording with real-time
 |-----------|---------|
 | Camera | `camera` |
 | GPS | `geolocator` + `permission_handler` |
-| Maps | `google_maps_flutter` |
+| Maps | `flutter_map` + OpenStreetMap (100% Free) |
 | FFmpeg | `ffmpeg_kit_flutter` |
 | State | `ValueNotifier` + `Stream` |
 | GPS Smoothing | Custom Kalman filter |
@@ -47,7 +47,7 @@ lib/
 │   │   └── recorder_screen.dart       # Camera + HUD screen
 │   ├── map_live/
 │   │   ├── live_map_controller.dart   # Map state controller
-│   │   └── live_map_screen.dart       # Google Maps screen
+│   │   └── live_map_screen.dart       # OpenStreetMap screen
 │   └── export/
 │       ├── export_service.dart        # JSON/GPX/KML export
 │       ├── ffmpeg_service.dart        # FFmpeg metadata embedding
@@ -67,14 +67,6 @@ lib/
 - Xcode (for iOS)
 - Android Studio (for Android)
 - A physical device (camera + GPS require real hardware)
-
-### Google Maps API Key
-
-1. Get an API key from [Google Cloud Console](https://console.cloud.google.com/)
-2. Enable **Maps SDK for Android** and **Maps SDK for iOS**
-3. Replace `YOUR_API_KEY_HERE` in:
-   - `android/app/src/main/AndroidManifest.xml` (line with `com.google.android.geo.API_KEY`)
-   - `ios/Runner/AppDelegate.swift` (line with `GMSServices.provideAPIKey`)
 
 ### Install Dependencies
 

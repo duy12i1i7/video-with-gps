@@ -1,35 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 
 import 'package:gotrack_cam/core/gps/gps_service.dart';
 import 'package:gotrack_cam/features/map_live/live_map_controller.dart';
 import 'package:gotrack_cam/ui/theme/app_theme.dart';
-
-const _darkMapStyle = '''
-[
-  {"elementType":"geometry","stylers":[{"color":"#212121"}]},
-  {"elementType":"labels.icon","stylers":[{"visibility":"off"}]},
-  {"elementType":"labels.text.fill","stylers":[{"color":"#757575"}]},
-  {"elementType":"labels.text.stroke","stylers":[{"color":"#212121"}]},
-  {"featureType":"administrative","elementType":"geometry","stylers":[{"color":"#757575"}]},
-  {"featureType":"administrative.country","elementType":"labels.text.fill","stylers":[{"color":"#9e9e9e"}]},
-  {"featureType":"administrative.land_parcel","stylers":[{"visibility":"off"}]},
-  {"featureType":"administrative.locality","elementType":"labels.text.fill","stylers":[{"color":"#bdbdbd"}]},
-  {"featureType":"poi","elementType":"labels.text.fill","stylers":[{"color":"#757575"}]},
-  {"featureType":"poi.park","elementType":"geometry","stylers":[{"color":"#181818"}]},
-  {"featureType":"poi.park","elementType":"labels.text.fill","stylers":[{"color":"#616161"}]},
-  {"featureType":"poi.park","elementType":"labels.text.stroke","stylers":[{"color":"#1b1b1b"}]},
-  {"featureType":"road","elementType":"geometry.fill","stylers":[{"color":"#2c2c2c"}]},
-  {"featureType":"road","elementType":"labels.text.fill","stylers":[{"color":"#8a8a8a"}]},
-  {"featureType":"road.arterial","elementType":"geometry","stylers":[{"color":"#373737"}]},
-  {"featureType":"road.highway","elementType":"geometry","stylers":[{"color":"#3c3c3c"}]},
-  {"featureType":"road.highway.controlled_access","elementType":"geometry","stylers":[{"color":"#4e4e4e"}]},
-  {"featureType":"road.local","elementType":"labels.text.fill","stylers":[{"color":"#616161"}]},
-  {"featureType":"transit","elementType":"labels.text.fill","stylers":[{"color":"#757575"}]},
-  {"featureType":"water","elementType":"geometry","stylers":[{"color":"#000000"}]},
-  {"featureType":"water","elementType":"labels.text.fill","stylers":[{"color":"#3d3d3d"}]}
-]
-''';
 
 class LiveMapScreen extends StatefulWidget {
   const LiveMapScreen({
@@ -45,7 +20,7 @@ class LiveMapScreen extends StatefulWidget {
 
 class _LiveMapScreenState extends State<LiveMapScreen> {
   late final LiveMapController _controller;
-  GoogleMapController? _mapController;
+  final MapController _mapController = MapController();
   bool _autoFollow = true;
 
   @override
@@ -53,34 +28,31 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     super.initState();
     _controller = LiveMapController(gpsService: widget.gpsService);
     _controller.start();
-    _controller.cameraPosition.addListener(_onCameraUpdate);
+    _controller.currentPosition.addListener(_onCameraUpdate);
   }
 
   @override
   void dispose() {
-    _controller.cameraPosition.removeListener(_onCameraUpdate);
+    _controller.currentPosition.removeListener(_onCameraUpdate);
     _controller.dispose();
-    _mapController?.dispose();
+    _mapController.dispose();
     super.dispose();
   }
 
   void _onCameraUpdate() {
     if (!_autoFollow) return;
-    final pos = _controller.cameraPosition.value;
-    if (pos != null && _mapController != null) {
-      _mapController!.animateCamera(CameraUpdate.newCameraPosition(pos));
+    final pos = _controller.currentPosition.value;
+    if (pos != null) {
+      _mapController.move(pos, 17.0);
     }
   }
 
-  CameraPosition get _initialPosition {
+  LatLng get _initialPosition {
     final current = widget.gpsService.currentPoint.value;
     if (current != null) {
-      return CameraPosition(
-        target: LatLng(current.latitude, current.longitude),
-        zoom: 15,
-      );
+      return LatLng(current.latitude, current.longitude);
     }
-    return const CameraPosition(target: LatLng(0, 0), zoom: 15);
+    return const LatLng(0, 0);
   }
 
   @override
@@ -104,28 +76,63 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
           ),
         ],
       ),
-      body: ValueListenableBuilder<Set<Polyline>>(
-        valueListenable: _controller.polylines,
-        builder: (context, polylines, _) {
-          return ValueListenableBuilder<Set<Marker>>(
-            valueListenable: _controller.markers,
-            builder: (context, markers, _) {
-              return GoogleMap(
-                mapType: MapType.normal,
-                style: _darkMapStyle,
-                initialCameraPosition: _initialPosition,
-                myLocationEnabled: false,
-                myLocationButtonEnabled: false,
-                zoomControlsEnabled: false,
-                polylines: polylines,
-                markers: markers,
-                onMapCreated: (controller) {
-                  _mapController = controller;
-                },
+      body: FlutterMap(
+        mapController: _mapController,
+        options: MapOptions(
+          initialCenter: _initialPosition,
+          initialZoom: 15.0,
+        ),
+        children: [
+          // Dark Mode Tile Layer filter
+          ColorFiltered(
+            colorFilter: const ColorFilter.matrix([
+              -1,  0,  0, 0, 255,
+               0, -1,  0, 0, 255,
+               0,  0, -1, 0, 255,
+               0,  0,  0, 1,   0,
+            ]),
+            child: TileLayer(
+              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+              userAgentPackageName: 'com.gotrack.gotrack_cam',
+            ),
+          ),
+          // Polylines
+          ValueListenableBuilder<List<LatLng>>(
+            valueListenable: _controller.trackPoints,
+            builder: (context, points, _) {
+              return PolylineLayer(
+                polylines: [
+                  Polyline(
+                    points: points,
+                    color: AppTheme.secondary,
+                    strokeWidth: 4.0,
+                  ),
+                ],
               );
             },
-          );
-        },
+          ),
+          // Markers
+          ValueListenableBuilder<LatLng?>(
+            valueListenable: _controller.currentPosition,
+            builder: (context, position, _) {
+              if (position == null) return const SizedBox.shrink();
+              return MarkerLayer(
+                markers: [
+                  Marker(
+                    point: position,
+                    width: 40,
+                    height: 40,
+                    child: const Icon(
+                      Icons.navigation,
+                      color: AppTheme.primary,
+                      size: 30,
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
       ),
     );
   }
